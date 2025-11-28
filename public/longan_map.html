@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Longan Map | Northern Thailand</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+      #map {
+        height: 90vh;
+        width: 100%;
+      }
+      .leaflet-popup-content {
+        font-size: 16px;
+      }
+    </style>
+  </head>
+
+  <body class="bg-gray-100">
+    <div class="max-w-7xl mx-auto py-6 px-4">
+      <h1 class="text-2xl font-bold text-center mb-4">📍 แผนที่ราคาลำไยภาคเหนือ</h1>
+
+      <!-- FORM -->
+      <div class="p-6 bg-white rounded-xl shadow mb-6">
+        <h2 class="text-xl font-semibold mb-3">เพิ่มข้อมูลจุดใหม่</h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <input
+            id="place"
+            type="text"
+            placeholder="ชื่อสถานที่"
+            class="p-3 border rounded w-full"
+          />
+          <input
+            id="province"
+            type="text"
+            placeholder="จังหวัด"
+            class="p-3 border rounded w-full"
+          />
+          <input
+            id="price"
+            type="number"
+            step="0.01"
+            placeholder="ราคา"
+            class="p-3 border rounded w-full"
+          />
+          <input id="date" type="date" class="p-3 border rounded w-full" />
+          <input
+            id="latitude"
+            type="text"
+            placeholder="Latitude"
+            class="p-3 border rounded w-full"
+          />
+          <input
+            id="longitude"
+            type="text"
+            placeholder="Longitude"
+            class="p-3 border rounded w-full"
+          />
+          <input
+            id="owner"
+            type="text"
+            placeholder="ชื่อผู้บันทึก"
+            class="p-3 border rounded w-full"
+          />
+        </div>
+
+        <button
+          onclick="addMarker()"
+          class="mt-4 px-5 py-3 bg-green-600 hover:bg-green-700 text-white rounded shadow"
+        >
+          ➕ เพิ่มข้อมูล
+        </button>
+      </div>
+
+      <!-- MAP -->
+      <div id="map" class="rounded-xl shadow"></div>
+    </div>
+
+    <script>
+      // สร้าง map
+      const map = L.map('map').setView([18.5, 99.0], 8)
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+      }).addTo(map)
+
+      let markers = []
+
+      const greenIcon = new L.Icon({
+        iconUrl:
+          'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+        iconSize: [25, 41],
+        iconAnchor: [12, 41],
+        popupAnchor: [1, -34],
+      })
+
+      // เชื่อม input element
+      const placeInput = document.getElementById('place')
+      const provinceInput = document.getElementById('province')
+      const priceInput = document.getElementById('price')
+      const dateInput = document.getElementById('date')
+      const latitudeInput = document.getElementById('latitude')
+      const longitudeInput = document.getElementById('longitude')
+      const ownerInput = document.getElementById('owner')
+
+      // โหลดข้อมูลเก่า
+      function loadCache() {
+        const cache = JSON.parse(localStorage.getItem('longan_locations')) || []
+        cache.forEach((item) => createMarker(item))
+        autoFocus()
+      }
+      loadCache()
+
+      // บันทึกลง localStorage
+      function saveCache(item) {
+        const cache = JSON.parse(localStorage.getItem('longan_locations')) || []
+        cache.push(item)
+        localStorage.setItem('longan_locations', JSON.stringify(cache))
+      }
+
+      // ลบออกจาก localStorage
+      function deleteCache(lat, lon) {
+        let cache = JSON.parse(localStorage.getItem('longan_locations')) || []
+        cache = cache.filter((i) => !(i.lat == lat && i.lon == lon))
+        localStorage.setItem('longan_locations', JSON.stringify(cache))
+      }
+
+      // เพิ่ม marker ใหม่
+      async function addMarker() {
+        const place = placeInput.value
+        const province = provinceInput.value
+        const price = priceInput.value
+        const date = dateInput.value
+        let lat = latitudeInput.value
+        let lon = longitudeInput.value
+        const owner = ownerInput.value
+
+        if (!place || !province || !price || !date || !owner) {
+          alert('กรุณากรอกข้อมูลให้ครบ')
+          return
+        }
+
+        // หา latitude/longitude อัตโนมัติถ้าไม่ได้กรอก
+        if (!lat || !lon) {
+          const query = `${place}, ${province}, Thailand`
+          const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json`
+          const res = await fetch(url)
+          const data = await res.json()
+
+          if (data.length === 0) {
+            alert('ไม่พบพิกัดสถานที่นี้')
+            return
+          }
+
+          lat = data[0].lat
+          lon = data[0].lon
+        }
+
+        const newItem = { place, province, price, date, lat, lon, owner }
+        saveCache(newItem)
+        createMarker(newItem)
+        autoFocusTo(lat, lon) // zoom ไปยังจุดใหม่
+        alert('เพิ่มข้อมูลสำเร็จ!')
+
+        // เคลียร์ form
+        placeInput.value = ''
+        provinceInput.value = ''
+        priceInput.value = ''
+        dateInput.value = ''
+        latitudeInput.value = ''
+        longitudeInput.value = ''
+        ownerInput.value = ''
+      }
+
+      // สร้าง marker
+      function createMarker(item) {
+        const marker = L.marker([item.lat, item.lon], { icon: greenIcon }).addTo(map)
+
+        const popupHtml = `
+          <b>${item.place} - ${item.province}</b><br>
+          ราคา: ${item.price} บาท/กก.<br>
+          วันที่: ${item.date}<br>
+          <span class="text-blue-700">ผู้บันทึก: ${item.owner}</span><br><br>
+          <button
+            onclick="deleteMarker(${item.lat}, ${item.lon})"
+            class="px-3 py-1 bg-red-600 text-white rounded"
+          >ลบจุดนี้</button>
+        `
+
+        marker.bindPopup(popupHtml)
+        markers.push({ marker, lat: item.lat, lon: item.lon })
+      }
+
+      // ลบ marker
+      function deleteMarker(lat, lon) {
+        const found = markers.find((m) => m.lat == lat && m.lon == lon)
+        if (found) {
+          map.removeLayer(found.marker)
+        }
+        markers = markers.filter((m) => !(m.lat == lat && m.lon == lon))
+        deleteCache(lat, lon)
+        alert('ลบข้อมูลสำเร็จ!')
+      }
+
+      // จัดกล้องให้พอดีทุก marker
+      function autoFocus() {
+        if (markers.length === 0) return
+        const group = new L.featureGroup(markers.map((m) => m.marker))
+        map.fitBounds(group.getBounds(), { padding: [20, 20] })
+      }
+
+      // zoom/pan ไปยัง marker ใหม่
+      function autoFocusTo(lat, lon) {
+        map.setView([lat, lon], 13)
+      }
+    </script>
+  </body>
+</html>
